@@ -86,5 +86,6 @@ public final class Main {
         server.start();
 
         log.info(null, "app.listening", Map.of("port", port));
+        System.out.println("Marquee listening on :" + port + " (logs: marquee.log)");
     }
 }
