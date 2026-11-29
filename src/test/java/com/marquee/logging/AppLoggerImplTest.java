@@ -18,7 +18,10 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import com.marquee.model.LogEntry;
 import com.marquee.repository.LogRepository;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -466,6 +469,165 @@ class AppLoggerImplTest {
         String file = Files.readString(logFile);
         assertTrue(file.contains("| film.created |"));
         assertTrue(file.contains("Could not serialize log context"));
+    }
+
+    // ---------------------------------------------------------
+    // CONSOLE SINK
+    // ---------------------------------------------------------
+
+    private ByteArrayOutputStream consoleBytes;
+
+    private AppLoggerImpl loggerWithConsole(Path file, LogRepository repo) {
+        consoleBytes = new ByteArrayOutputStream();
+        PrintStream console = new PrintStream(consoleBytes, true, StandardCharsets.UTF_8);
+        return new AppLoggerImpl(file, repo, new Gson(), CLOCK, console);
+    }
+
+    private String consoleText() {
+        return consoleBytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void doesNotEchoToConsoleByDefault() {
+        PrintStream originalErr = System.err;
+        PrintStream originalOut = System.out;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            logger.info(null, "app.starting", Map.of());   // 4-arg constructor => no console
+        } finally {
+            System.setErr(originalErr);
+            System.setOut(originalOut);
+        }
+
+        assertEquals("", captured.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void echoesTheExactFileLineToConsole() throws Exception {
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+
+        impl.info(null, "app.listening", Map.of("port", 8080));
+
+        assertEquals(TS + " | INFO  | app.listening | port=8080" + System.lineSeparator(), consoleText());
+        assertEquals(Files.readString(logFile), consoleText());
+    }
+
+    @Test
+    void echoesEveryLevelInOrder() {
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+
+        impl.debug(null, "e.debug", Map.of());
+        impl.info(null, "e.info", Map.of());
+        impl.warn(null, "e.warn", Map.of());
+        impl.error(null, "e.error", Map.of(), new RuntimeException("x"));
+
+        String[] lines = consoleText().split(System.lineSeparator());
+        assertEquals(4, lines.length);
+        assertTrue(lines[0].contains("| DEBUG | e.debug"));
+        assertTrue(lines[1].contains("| INFO  | e.info"));
+        assertTrue(lines[2].contains("| WARN  | e.warn"));
+        assertTrue(lines[3].contains("| ERROR | e.error"));
+    }
+
+    @Test
+    void echoesInFileOnlyBootstrapMode() {
+        AppLoggerImpl bootstrap = new AppLoggerImpl(logFile, null, new Gson(), CLOCK,
+                new PrintStream(consoleBytes = new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+
+        bootstrap.error(null, "db.init.failed", Map.of("db", "sqlite"), new IllegalStateException("x"));
+
+        assertTrue(consoleText().contains("db.init.failed"));
+        assertTrue(consoleText().contains("error_type=IllegalStateException"));
+    }
+
+    @Test
+    void consoleStillShowsEventWhenLogFileCannotBeWritten() {
+        // A directory cannot be opened for appending: the file sink fails.
+        AppLoggerImpl impl = loggerWithConsole(tempDir, repository);
+
+        assertDoesNotThrow(() -> impl.error(null, "app.crash", Map.of(), new RuntimeException()));
+
+        assertTrue(consoleText().contains("| ERROR | app.crash |"));
+        assertTrue(consoleText().contains("logging.failure"));
+        assertTrue(consoleText().contains("Could not write to log file"));
+    }
+
+    @Test
+    void consoleReportsDatabaseSinkFailure() {
+        repository.failWith = new IllegalStateException("db locked");
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+
+        impl.info(null, "film.created", Map.of());
+
+        assertTrue(consoleText().contains("| film.created |"));
+        assertTrue(consoleText().contains("Could not persist log event: film.created (IllegalStateException)"));
+    }
+
+    @Test
+    void consoleReportsInvalidEventNames() {
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+
+        impl.info(null, "  ", Map.of());
+
+        assertTrue(consoleText().contains("logging.failure"));
+        assertTrue(consoleText().contains("missing event name"));
+    }
+
+    @Test
+    void consoleNeverShowsRedactedSecretsOrRawLineBreaks() {
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("password", "hunter2");
+        context.put("title", "a\nb");
+
+        impl.info(null, "user.login", context);
+
+        assertFalse(consoleText().contains("hunter2"));
+        assertEquals(1, consoleText().split(System.lineSeparator()).length);
+        assertTrue(consoleText().contains("title=a\\nb"));
+    }
+
+    @Test
+    void brokenConsoleNeverBreaksTheCallerOrOtherSinks() throws Exception {
+        PrintStream exploding = new PrintStream(new ByteArrayOutputStream()) {
+            @Override
+            public void print(String s) {
+                throw new IllegalStateException("console closed");
+            }
+        };
+        AppLoggerImpl impl = new AppLoggerImpl(logFile, repository, new Gson(), CLOCK, exploding);
+
+        assertDoesNotThrow(() -> impl.info(null, "film.created", Map.of()));
+
+        assertEquals(1, lines().size());
+        assertEquals(1, repository.entries.size());
+    }
+
+    @Test
+    void concurrentConsoleLinesStayIntact() throws Exception {
+        AppLoggerImpl impl = loggerWithConsole(logFile, repository);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            for (int t = 0; t < 8; t++) {
+                int id = t;
+                pool.submit(() -> {
+                    for (int i = 0; i < 50; i++) {
+                        impl.info(null, "load.test", new LinkedHashMap<>(Map.of("thread", id)));
+                    }
+                });
+            }
+        } finally {
+            pool.shutdown();
+            assertTrue(pool.awaitTermination(30, TimeUnit.SECONDS));
+        }
+
+        String[] lines = consoleText().split(System.lineSeparator());
+        assertEquals(400, lines.length);
+        for (String line : lines) {
+            assertTrue(line.matches(".* \\| INFO  \\| load\\.test \\| thread=\\d"), "Corrupted: " + line);
+        }
     }
 
     // ---------------------------------------------------------

@@ -36,7 +36,6 @@
       <scope>test</scope>
     </dependency>
 
-    <!-- pom.xml (add inside <dependencies>) -->
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
@@ -48,8 +47,6 @@
       <version>1.5.6</version>
     </dependency>
   </dependencies>
-
-
 
   <build>
     <plugins>

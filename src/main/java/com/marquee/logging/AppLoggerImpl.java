@@ -1,4 +1,3 @@
-// src/main/java/com/marquee/logging/AppLoggerImpl.java
 package com.marquee.logging;
 
 import com.google.gson.Gson;
@@ -7,6 +6,7 @@ import com.marquee.model.LogEntry;
 import com.marquee.repository.LogRepository;
 
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -33,12 +33,26 @@ public final class AppLoggerImpl implements AppLogger {
     private final LogRepository logRepository;   // nullable for file-only bootstrap
     private final Gson gson;                     // <-- Gson, not ObjectMapper
     private final Clock clock;
+    private final PrintStream console;           // nullable: null disables console echo
 
+    /** Production logger: file + (optional) database, echoed to stderr so startup is visible. */
     public AppLoggerImpl(LogRepository logRepository) {
-        this(resolveLogFile(), logRepository, new Gson(), Clock.systemUTC());
+        this(resolveLogFile(), logRepository, new Gson(), Clock.systemUTC(), System.err);
     }
 
+    /** File + (optional) database only; nothing is echoed to the console. */
     public AppLoggerImpl(Path logFile, LogRepository logRepository, Gson gson, Clock clock) {
+        this(logFile, logRepository, gson, clock, null);
+    }
+
+    /**
+     * @param console where every line is also echoed (e.g. {@code System.err}); {@code null} to disable.
+     *                The console is independent of the file, so a failure to write the file
+     *                (the very case worth seeing) is still visible.
+     */
+    public AppLoggerImpl(Path logFile, LogRepository logRepository, Gson gson, Clock clock,
+                         PrintStream console) {
+        this.console = console;
         this.logFile = Objects.requireNonNull(logFile, "logFile");
         this.logRepository = logRepository;
         this.gson = Objects.requireNonNull(gson, "gson");
@@ -95,6 +109,7 @@ public final class AppLoggerImpl implements AppLogger {
                 + " | " + event + " | " + formatContext(safeContext)
                 + System.lineSeparator();
 
+        writeToConsole(line);
         writeToFile(line);
         writeToDatabase(occurredAt, level, event, contextJson, userId);
     }
@@ -109,6 +124,14 @@ public final class AppLoggerImpl implements AppLogger {
             joiner.add(entry.getKey() + "=" + value);
         }
         return joiner.toString();
+    }
+
+    private void writeToConsole(String line) {
+        if (console == null) return;
+        try {
+            console.print(line);     // one call: lines from concurrent threads stay intact
+            console.flush();
+        } catch (RuntimeException ignored) { }   // console problems must never break callers
     }
 
     private void writeToFile(String line) {
@@ -146,6 +169,8 @@ public final class AppLoggerImpl implements AppLogger {
 
         String line = timestamp + " | ERROR | logging.failure | message="
                 + safeMessage + System.lineSeparator();
+
+        writeToConsole(line);
 
         try {
             createParentDirectories(logFile.toAbsolutePath().getParent());

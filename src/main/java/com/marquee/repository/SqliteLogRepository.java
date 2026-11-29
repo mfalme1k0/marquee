@@ -1,4 +1,3 @@
-// src/main/java/com/marquee/repository/SqliteLogRepository.java
 package com.marquee.repository;
 
 import com.marquee.db.DatabaseManager;

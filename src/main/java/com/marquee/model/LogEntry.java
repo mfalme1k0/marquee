@@ -1,4 +1,3 @@
-// src/main/java/com/marquee/domain/LogEntry.java
 package com.marquee.model;
 
 import java.time.LocalDateTime;
