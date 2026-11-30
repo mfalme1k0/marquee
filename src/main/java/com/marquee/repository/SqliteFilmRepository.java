@@ -286,6 +286,10 @@ public final class SqliteFilmRepository implements FilmRepository {
                 WHERE film_id = ? AND genre_id = ?
                 """;
 
+            // No return inside the try-with-resources blocks: javac emits an extra, unreachable
+            // null-check per exit path, which shows up as permanently uncovered branches.
+            boolean alreadyAssigned;
+
             try (PreparedStatement statement =
                          connection.prepareStatement(checkSql)) {
 
@@ -293,10 +297,12 @@ public final class SqliteFilmRepository implements FilmRepository {
                 statement.setLong(2, genreId);
 
                 try (ResultSet resultSet = statement.executeQuery()) {
-                    if (resultSet.next()) {
-                        return false;
-                    }
+                    alreadyAssigned = resultSet.next();
                 }
+            }
+
+            if (alreadyAssigned) {
+                return false;
             }
 
             String insertSql = """
