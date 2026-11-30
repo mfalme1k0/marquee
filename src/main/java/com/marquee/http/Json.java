@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -27,9 +26,12 @@ public final class Json {
             JsonReader reader = new JsonReader(body);
             reader.setStrictness(Strictness.STRICT);
             T value = GSON.fromJson(reader, type);
-            if (value == null || reader.peek() != JsonToken.END_DOCUMENT) {
+            if (value == null) {
                 throw new ApiException(400, "Malformed JSON");
             }
+            // In STRICT mode peek() either reports END_DOCUMENT or throws (caught below), so any
+            // trailing content, such as a second JSON value, ends up as a 400.
+            reader.peek();
             return value;
         } catch (ApiException exception) {
             throw exception;
