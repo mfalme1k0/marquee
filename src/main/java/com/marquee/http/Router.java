@@ -77,30 +77,39 @@ public final class Router implements HttpHandler {
 
     private record Route(String method, List<String> pattern, Endpoint endpoint) {
         private Map<String, String> match(String rawPath) {
-            List<String> actual = splitPath(rawPath);
-            if (pattern.size() != actual.size()) {
-                return null;
-            }
-            Map<String, String> parameters = new LinkedHashMap<>();
-            for (int index = 0; index < pattern.size(); index++) {
-                String expected = pattern.get(index);
-                String value = actual.get(index);
-                if (expected.startsWith("{") && expected.endsWith("}")) {
-                    String key = expected.substring(1, expected.length() - 1);
-                    if (key.isBlank() || value.isEmpty()) {
-                        return null;
-                    }
-                    try {
-                        parameters.put(key, URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8));
-                    } catch (IllegalArgumentException exception) {
-                        return null;
-                    }
-                } else if (!expected.equals(value)) {
+            return matchPath(pattern, rawPath);
+        }
+    }
+
+    /**
+     * Matches a raw request path against a route pattern, returning the decoded path
+     * parameters, or {@code null} when it does not match. Package-private so that inputs a
+     * real {@link java.net.URI} cannot carry (such as malformed escapes) can be tested.
+     */
+    static Map<String, String> matchPath(List<String> pattern, String rawPath) {
+        List<String> actual = splitPath(rawPath);
+        if (pattern.size() != actual.size()) {
+            return null;
+        }
+        Map<String, String> parameters = new LinkedHashMap<>();
+        for (int index = 0; index < pattern.size(); index++) {
+            String expected = pattern.get(index);
+            String value = actual.get(index);
+            if (expected.startsWith("{") && expected.endsWith("}")) {
+                String key = expected.substring(1, expected.length() - 1);
+                if (key.isBlank() || value.isEmpty()) {
                     return null;
                 }
+                try {
+                    parameters.put(key, URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8));
+                } catch (IllegalArgumentException exception) {
+                    return null;
+                }
+            } else if (!expected.equals(value)) {
+                return null;
             }
-            return Map.copyOf(parameters);
         }
+        return Map.copyOf(parameters);
     }
 
     private static List<String> splitPath(String path) {
