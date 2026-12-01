@@ -43,13 +43,14 @@ To start over, stop the server and delete `marquee.db`.
 
 ## Configuration
 
-All settings are optional environment variables.
+All settings are optional environment variables. Each can also be given as a Java system
+property (`java -Dmarquee.port=9000 -jar ...`), which is used when the variable is not set.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `8080` | HTTP port to listen on |
-| `MARQUEE_DB_PATH` | `marquee.db` | Path of the SQLite database file |
-| `MARQUEE_LOG_PATH` | `marquee.log` | Path of the application log file |
+| Variable | System property | Default | Purpose |
+|---|---|---|---|
+| `PORT` | `marquee.port` | `8080` | HTTP port to listen on (`0` picks a free port; the one chosen is printed) |
+| `MARQUEE_DB_PATH` | `marquee.db.path` | `marquee.db` | Path of the SQLite database file |
+| `MARQUEE_LOG_PATH` | `marquee.log.path` | `marquee.log` | Path of the application log file |
 
 ```bash
 PORT=9000 MARQUEE_DB_PATH=/var/lib/marquee/marquee.db java -jar target/marquee.jar
@@ -255,6 +256,8 @@ mvn -B test -Dtest=AppLoggerImplTest                 # the logger
 
 Tests use temporary SQLite databases and an ephemeral port, so they need no running
 server and never touch your `marquee.db`. Coverage report: `target/site/jacoco/index.html`.
+Line and branch coverage are both 100%; if you add code, add tests with it, and check the
+report for anything the new code leaves uncovered.
 
 | Layer | What is tested |
 |---|---|

@@ -45,11 +45,6 @@ public final class AppLoggerImpl implements AppLogger {
         this(logFile, logRepository, gson, clock, null);
     }
 
-    /**
-     * @param console where every line is also echoed (e.g. {@code System.err}); {@code null} to disable.
-     *                The console is independent of the file, so a failure to write the file
-     *                (the very case worth seeing) is still visible.
-     */
     public AppLoggerImpl(Path logFile, LogRepository logRepository, Gson gson, Clock clock,
                          PrintStream console) {
         this.console = console;
@@ -63,7 +58,7 @@ public final class AppLoggerImpl implements AppLogger {
         return resolveLogFile(System.getenv("MARQUEE_LOG_PATH"));
     }
 
-    static Path resolveLogFile(String configuredPath) {
+    public static Path resolveLogFile(String configuredPath) {
         if (configuredPath == null || configuredPath.isBlank()) {
             return Path.of("marquee.log");
         }

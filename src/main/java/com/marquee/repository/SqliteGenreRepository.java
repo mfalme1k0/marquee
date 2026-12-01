@@ -90,11 +90,10 @@ public final class SqliteGenreRepository implements GenreRepository {
                 statement.setLong(1, genreId);
 
                 try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-
-                    return Optional.of(mapGenre(resultSet));
+                    // Single exit: see the note in SqliteFilmRepository.addGenreToFilm.
+                    return resultSet.next()
+                            ? Optional.of(mapGenre(resultSet))
+                            : Optional.empty();
                 }
             }
         });
@@ -115,11 +114,10 @@ public final class SqliteGenreRepository implements GenreRepository {
                 statement.setString(1, name);
 
                 try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-
-                    return Optional.of(mapGenre(resultSet));
+                    // Single exit: see the note in SqliteFilmRepository.addGenreToFilm.
+                    return resultSet.next()
+                            ? Optional.of(mapGenre(resultSet))
+                            : Optional.empty();
                 }
             }
         });
