@@ -11,8 +11,15 @@ public final class Requests {
     private Requests() {}
 
     public static Map<String, String> queryParameters(HttpExchange exchange) {
+        return parseQuery(exchange.getRequestURI().getRawQuery());
+    }
+
+    /**
+     * Separate from {@link #queryParameters} so malformed escapes can be tested: the JDK server
+     * already rejects such URIs, but this parser must not depend on that.
+     */
+    static Map<String, String> parseQuery(String query) {
         Map<String, String> parameters = new LinkedHashMap<>();
-        String query = exchange.getRequestURI().getRawQuery();
         if (query == null || query.isEmpty()) {
             return Map.of();
         }

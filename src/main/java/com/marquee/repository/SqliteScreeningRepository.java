@@ -107,11 +107,10 @@ public final class SqliteScreeningRepository implements ScreeningRepository {
                 statement.setLong(1, screeningId);
 
                 try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-
-                    return Optional.of(mapScreening(resultSet));
+                    // Single exit: see the note in SqliteFilmRepository.addGenreToFilm.
+                    return resultSet.next()
+                            ? Optional.of(mapScreening(resultSet))
+                            : Optional.empty();
                 }
             }
         });

@@ -82,7 +82,7 @@ public final class DatabaseManager implements ConnectionProvider {
         return resolveDatabasePath(System.getenv(DATABASE_PATH_ENV));
     }
 
-    static Path resolveDatabasePath(String configuredPath) {
+    public static Path resolveDatabasePath(String configuredPath) {
         return Path.of(
                 configuredPath == null || configuredPath.isBlank()
                         ? DEFAULT_DATABASE_PATH

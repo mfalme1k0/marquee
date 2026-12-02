@@ -398,6 +398,17 @@ class AppLoggerImplTest {
         assertEquals(1, repository.entries.size());
     }
 
+    @Test
+    void invalidEventNameIsReportedToTheFileEvenWithoutARepository() throws Exception {
+        AppLoggerImpl bootstrap = new AppLoggerImpl(logFile, null, new Gson(), CLOCK);
+
+        assertDoesNotThrow(() -> bootstrap.info(null, null, Map.of()));
+
+        assertEquals(1, lines().size());
+        assertTrue(lines().get(0).contains("| ERROR | logging.failure | message=Cannot write log event with a missing event name"));
+        assertTrue(repository.entries.isEmpty());
+    }
+
     // ---------------------------------------------------------
     // SINK FAILURES MUST NEVER BREAK THE CALLER
     // ---------------------------------------------------------
