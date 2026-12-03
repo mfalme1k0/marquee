@@ -120,7 +120,9 @@ class MainTest {
         HttpResponse<String> films = get(port, "/films?per_page=1");
 
         assertEquals(200, films.statusCode());
-        assertEquals(0, JsonParser.parseString(films.body()).getAsJsonObject().get("total").getAsInt());
+        var filmPage = JsonParser.parseString(films.body()).getAsJsonObject();
+        assertEquals(0, filmPage.get("total").getAsInt());
+        assertTrue(filmPage.getAsJsonArray("films").isEmpty());
     }
 
     @Test
