@@ -33,9 +33,11 @@ On startup the server prints its log lines to the terminal (stderr), ending with
 has failed. See [Logging](#logging).
 
 The database file (`marquee.db`, in the directory you start the app from) is created
-and the schema applied on first run. **A fresh database is seeded automatically** with
-sample data (15 films, 10 genres, 15 screenings), so there is nothing to load by hand.
-To start over, stop the server and delete `marquee.db`.
+and the schema applied on first run. **The application starts with an empty catalogue**:
+`DatabaseInitializer.initialize()` creates tables and logging infrastructure but does not
+insert sample rows. The server does not call `seed()` automatically. To load the bundled
+sample fixtures explicitly from setup code, call `new DatabaseInitializer(databaseManager).seed()`
+after `initialize()`. Deleting `marquee.db` and restarting returns the app to an empty catalogue.
 
 > Java 21+ may print `WARNING: A restricted method in java.lang.System has been called`
 > from the SQLite driver. It is harmless. Add `--enable-native-access=ALL-UNNAMED`
@@ -93,7 +95,7 @@ per endpoint, is in [docs/api.md](docs/api.md).
 | Method | Route | Description | Success |
 |---|---|---|---|
 | `GET` | `/screenings` | List screenings (paginated) | `200` |
-| `GET` | `/screenings?film_id={id}` | Screenings of one film | `200` |
+| `GET` | `/screenings?film_id={id}` | Screenings of one film; a valid ID with no screenings (including a deleted film) returns an empty page | `200` |
 | `GET` | `/screenings?venue={venue}` | Screenings at an exact venue | `200` |
 | `GET` | `/screenings?date=YYYY-MM-DD` | Screenings on a calendar date | `200` |
 | `POST` | `/screenings` | Create: `film_id`, `venue`, `screening_time` | `201` |
@@ -136,7 +138,7 @@ per-field validation messages.
 | Status | Meaning |
 |---|---|
 | `400` | Malformed JSON or query, invalid ID or pagination, conflicting filters, failed validation |
-| `404` | Unknown route, or the film, genre, screening (or one it references) does not exist |
+| `404` | Unknown route, requested film/genre/screening does not exist, or a write references a missing resource; a valid `GET /screenings?film_id={id}` with no matches is an empty `200` page |
 | `405` | Route exists but not for that method; the `Allow` header lists the valid ones |
 | `409` | Duplicate genre name, or the genre is already assigned to the film |
 | `500` | Unexpected server failure; details are logged, never returned |
@@ -238,7 +240,6 @@ sqlite3 marquee.db "SELECT occurred_at, level, event, context_json
 | `*.create.rejected`, `*.update.rejected` | WARN | Validation failed or a referenced record does not exist |
 | `*.not_found`, `*.delete.not_found` | WARN | The requested record does not exist |
 | `film.genre.assign.rejected`, `film.genre.remove.rejected` | WARN | Genre already assigned / not assigned |
-| `screening.list_by_film.rejected` | WARN | Listing screenings for a missing film |
 | `logging.failure` | ERROR | A log sink failed or an event had no name |
 
 Successful reads are not logged. Fields named `password`, `password_hash` and similar
@@ -288,7 +289,7 @@ src/main/java/com/marquee/
   logging/     structured event logger (console + file + database)
 src/main/resources/
   schema.sql   tables and indexes
-  seed.sql     sample data, applied to a fresh database
+  seed.sql     optional sample data, inserted only when seed() is called explicitly
 api-tests/     API test collection
 docs/          API reference, design decisions, ER diagram
 ```
@@ -296,6 +297,7 @@ docs/          API reference, design decisions, ER diagram
 ## Documentation
 
 - [API reference](docs/api.md)
+- [OpenAPI 3.0 specification](docs/openapi.yaml) (import into Swagger UI or Apidog/API Dog)
 - [Design decisions](docs/design-decisions.md)
 - [ER diagram](docs/er-diagram.md)
 - [Test collection](api-tests/README.md)
@@ -304,9 +306,9 @@ docs/          API reference, design decisions, ER diagram
 
 | Name | Role |
 |------|------|
-| Fidel Shikokoti | Project lead | 
-| Francis Kimani | Member | 
-| Jackson Macharia | Member | 
+| Fidel Shikokoti | Project lead |
+| Francis Kimani | Member |
+| Jackson Macharia | Member |
 
 ## Contributing
 
