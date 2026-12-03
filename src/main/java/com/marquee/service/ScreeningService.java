@@ -111,16 +111,8 @@ public final class ScreeningService {
         validateId(filmId, "Film ID");
         validatePagination(page, perPage);
 
-        try {
-            validateFilmExists(filmId);
-        } catch (FilmNotFoundException e) {
-            log.warn(null, "screening.list_by_film.rejected", Map.of(
-                    "reason", "film_not_found",
-                    "film_id", filmId
-            ));
-            throw e;
-        }
-
+        // A collection filter is not a request for the film resource itself.
+        // Valid IDs with no remaining screenings, including deleted films, yield an empty page.
         return screeningRepository.findScreeningsByFilmId(
                 filmId,
                 page,
