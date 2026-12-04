@@ -113,14 +113,16 @@ class MainTest {
     // --- start ----------------------------------------------------------------
 
     @Test
-    void startServesTheSeededApiOnTheRequestedPort() throws Exception {
+    void startsUnseededServer() throws Exception {
         HttpServer server = start(temp.resolve("app.db"), temp.resolve("app.log"));
         int port = server.getAddress().getPort();
 
         HttpResponse<String> films = get(port, "/films?per_page=1");
 
         assertEquals(200, films.statusCode());
-        assertEquals(15, JsonParser.parseString(films.body()).getAsJsonObject().get("total").getAsInt());
+        var filmPage = JsonParser.parseString(films.body()).getAsJsonObject();
+        assertEquals(0, filmPage.get("total").getAsInt());
+        assertTrue(filmPage.getAsJsonArray("films").isEmpty());
     }
 
     @Test

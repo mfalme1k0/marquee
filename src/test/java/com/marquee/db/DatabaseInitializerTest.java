@@ -53,10 +53,31 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    void shouldInsertSeedDataWhenInitializingFreshDatabase()
-            throws Exception {
-
+    void shouldNotInsertSeedDataWhenInitializingFreshDatabase() throws Exception {
         databaseInitializer.initialize();
+
+        assertEquals(0, countRows("films"));
+        assertEquals(0, countRows("genres"));
+        assertEquals(0, countRows("film_genres"));
+        assertEquals(0, countRows("screenings"));
+    }
+
+    @Test
+    void shouldNotInsertSeedDataWhenInitializingExistingDatabase() throws Exception {
+        databaseInitializer.initialize();
+        databaseInitializer.initialize();
+
+        assertEquals(0, countRows("films"));
+        assertEquals(0, countRows("genres"));
+        assertEquals(0, countRows("film_genres"));
+        assertEquals(0, countRows("screenings"));
+    }
+
+    @Test
+    void shouldInsertSeedDataWhenExplicitlyRequested() throws Exception {
+        databaseInitializer.initialize();
+
+        databaseInitializer.seed();
 
         assertEquals(15, countRows("films"));
         assertEquals(10, countRows("genres"));
@@ -65,12 +86,11 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    void shouldNotInsertDuplicateSeedDataWhenInitializingExistingDatabase()
-            throws Exception {
-
+    void shouldNotInsertDuplicateSeedDataWhenSeededMultipleTimes() throws Exception {
         databaseInitializer.initialize();
 
-        databaseInitializer.initialize();
+        databaseInitializer.seed();
+        databaseInitializer.seed();
 
         assertEquals(15, countRows("films"));
         assertEquals(10, countRows("genres"));
@@ -79,16 +99,15 @@ class DatabaseInitializerTest {
     }
 
     @Test
-    void shouldPreserveExistingRecordsWhenInitializingExistingDatabase()
-            throws Exception {
-
+    void shouldPreserveExistingRecordsWhenSeeding() throws Exception {
         databaseInitializer.initialize();
+        databaseInitializer.seed();
 
         try (Connection connection = databaseManager.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
-                     INSERT INTO films (title, year, description)
-                     VALUES (?, ?, ?)
-                     """)) {
+             INSERT INTO films (title, year, description)
+             VALUES (?, ?, ?)
+             """)) {
 
             statement.setString(1, "Custom Test Film");
             statement.setInt(2, 2026);
@@ -97,7 +116,7 @@ class DatabaseInitializerTest {
             statement.executeUpdate();
         }
 
-        databaseInitializer.initialize();
+        databaseInitializer.seed();
 
         assertEquals(16, countRows("films"));
         assertEquals(1, countRows(
@@ -116,7 +135,9 @@ class DatabaseInitializerTest {
         );
 
         assertEquals(
-                "SQL resource not found: missing-test-resource.sql",
+                "Required SQL resource 'missing-test-resource.sql' was not found. "
+                        + "Ensure the file exists in src/main/resources "
+                        + "and has the correct filename.",
                 exception.getMessage()
         );
     }
