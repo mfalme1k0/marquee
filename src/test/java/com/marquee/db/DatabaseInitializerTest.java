@@ -52,61 +52,6 @@ class DatabaseInitializerTest {
         assertTrue(indexExists("idx_screenings_time"));
     }
 
-//    @Test
-//    void shouldInsertSeedDataWhenInitializingFreshDatabase()
-//            throws Exception {
-//
-//        databaseInitializer.initialize();
-//
-//        assertEquals(15, countRows("films"));
-//        assertEquals(10, countRows("genres"));
-//        assertEquals(38, countRows("film_genres"));
-//        assertEquals(15, countRows("screenings"));
-//    }
-
-//    @Test
-//    void shouldNotInsertDuplicateSeedDataWhenInitializingExistingDatabase()
-//            throws Exception {
-//
-//        databaseInitializer.initialize();
-//
-//        databaseInitializer.initialize();
-//
-//        assertEquals(15, countRows("films"));
-//        assertEquals(10, countRows("genres"));
-//        assertEquals(38, countRows("film_genres"));
-//        assertEquals(15, countRows("screenings"));
-//    }
-
-//    @Test
-//    void shouldPreserveExistingRecordsWhenInitializingExistingDatabase()
-//            throws Exception {
-//
-//        databaseInitializer.initialize();
-//
-//        try (Connection connection = databaseManager.getConnection();
-//             PreparedStatement statement = connection.prepareStatement("""
-//                     INSERT INTO films (title, year, description)
-//                     VALUES (?, ?, ?)
-//                     """)) {
-//
-//            statement.setString(1, "Custom Test Film");
-//            statement.setInt(2, 2026);
-//            statement.setString(3, "A film created during testing.");
-//
-//            statement.executeUpdate();
-//        }
-//
-//        databaseInitializer.initialize();
-//
-//        assertEquals(16, countRows("films"));
-//        assertEquals(1, countRows(
-//                "films",
-//                "title = 'Custom Test Film'"
-//        ));
-//    }
-
-
     @Test
     void shouldNotInsertSeedDataWhenInitializingFreshDatabase() throws Exception {
         databaseInitializer.initialize();
