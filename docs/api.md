@@ -13,7 +13,7 @@ For an importable contract with schemas and operation examples, see [OpenAPI 3.0
 Accepts only one of `title`, `year`, `genre`, or `genre_id` per request, optionally with `page` and `per_page`. `title` performs a partial title search; `year` is exact; `genre` is an exact name. Unknown positive genre IDs/names return an empty page.
 
 ```http
-GET /films?page=1&per_page=10
+GET /films?page=1
 GET /films?title=knives
 GET /films?year=2019
 GET /films?genre=Mystery
