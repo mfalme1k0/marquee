@@ -11,12 +11,12 @@ mvn -B -Dtest=com.marquee.handler.ApiIntegrationTest test
 
 Run the complete test suite with `mvn -B verify`. The integration test starts an ephemeral HTTP server and a temporary SQLite database, so it does not require a manually running server or modify the developer's `marquee.db`.
 
-For manual exploration, start the packaged app with `mvn -B package && java -jar target/marquee.jar`, then use `curl` against `http://localhost:8080`. For example:
+For manual exploration, start the packaged app with `mvn -B package && java -jar target/marquee.jar`, then use `curl` against `http://localhost:8080`. A fresh app database is empty because startup calls `initialize()` but not `seed()`; create your own records through the API or explicitly call `DatabaseInitializer.seed()` from development/setup code. For example:
 
 ```bash
-curl -i 'http://localhost:8080/films?page=1&per_page=10'
+curl -i 'http://localhost:8080/films?page=1'
 curl -i 'http://localhost:8080/screenings?film_id=1'
-curl -i 'http://localhost:8080/films?page=2&per_page=5'
+curl -i 'http://localhost:8080/films?page=2'
 curl -i -X POST http://localhost:8080/genres \
   -H 'Content-Type: application/json' -d '{"name":"Mystery"}'
 ```

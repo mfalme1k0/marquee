@@ -5,12 +5,12 @@
 Each layer has one owner. The owner is responsible for that layer's code, its
 unit tests, and its section of the docs.
 
-| Layer | Package | Owner |
-|-------|---------|-------|
-| Handlers (HTTP in/out) | `com.marquee.handler` | Francis Kimani  |
-| Services (validation, rules) | `com.marquee.service` | Fidel Shikokoti, project lead  |
-| Repositories (SQL) | `com.marquee.repository` | Jackson Macharia  |
-| Shared plumbing: `model`, `http`, `db`, build and CI | `com.marquee.model`, `com.marquee.http`, `com.marquee.db` | Fidel Shikokoti (lead). Anyone may change these through a PR. |
+| Layer | Package | Owner                                                        |
+|-------|---------|--------------------------------------------------------------|
+| Handlers (HTTP in/out) | `com.marquee.handler` | Fidel Shikokoti                                              |
+| Services (validation, rules) | `com.marquee.service` | Jackson Macharia                                             |
+| Repositories (SQL) | `com.marquee.repository` | Francis Kimani, project lead                                 |
+| Shared plumbing: `model`, `http`, `db`, build and CI | `com.marquee.model`, `com.marquee.http`, `com.marquee.db` | Francis Kimani (lead). Anyone may change these through a PR. |
 
 Because each layer only calls the one below it, agree on the method signatures
 between layers early (handler -> service -> repository) and write them down in

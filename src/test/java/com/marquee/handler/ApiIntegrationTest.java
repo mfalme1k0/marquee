@@ -1,7 +1,6 @@
 package com.marquee.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -38,13 +37,15 @@ class ApiIntegrationTest {
     Path tempDirectory;
 
     private HttpServer server;
+    private DatabaseInitializer databaseInitializer;
     private HttpClient client;
     private URI baseUri;
 
     @BeforeEach
     void startApi() throws Exception {
         DatabaseManager databaseManager = new DatabaseManager(tempDirectory.resolve("api-test.db"));
-        new DatabaseInitializer(databaseManager).initialize();
+        databaseInitializer = new DatabaseInitializer(databaseManager);
+        databaseInitializer.initialize();
         TransactionManager transactionManager = new TransactionManager(databaseManager);
         FilmRepository filmRepository = new SqliteFilmRepository(databaseManager, transactionManager);
         GenreRepository genreRepository = new SqliteGenreRepository(databaseManager, transactionManager);
@@ -76,15 +77,16 @@ class ApiIntegrationTest {
         JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
         assertEquals(1, body.get("page").getAsInt());
         assertEquals(10, body.get("per_page").getAsInt());
-        assertEquals(15, body.get("total").getAsInt());
-        assertEquals(10, body.getAsJsonArray("films").size());
-        assertFalse(body.getAsJsonArray("films").get(0).getAsJsonObject().has("description"));
+        assertEquals(0, body.get("total").getAsInt());
+        assertTrue(body.getAsJsonArray("films").isEmpty());
     }
 
     @Test
     void createsAndReadsFilmWithServerOwnedValues() throws Exception {
+        HttpResponse<String> genreResponse = send("POST", "/genres", "{\"name\":\"Film creation genre\"}");
+        long genreId = JsonParser.parseString(genreResponse.body()).getAsJsonObject().get("genre_id").getAsLong();
         HttpResponse<String> created = send("POST", "/films",
-                "{\"film_id\":999,\"title\":\"API-created film\",\"year\":2024,\"created_at\":\"client-value\",\"genres\":[{\"genre_id\":1,\"name\":\"Action\"}]}");
+                "{\"film_id\":999,\"title\":\"API-created film\",\"year\":2024,\"created_at\":\"client-value\",\"genres\":[{\"genre_id\":" + genreId + "}]}");
         assertEquals(201, created.statusCode());
         JsonObject film = JsonParser.parseString(created.body()).getAsJsonObject();
         assertTrue(film.get("film_id").getAsLong() != 999);
@@ -113,7 +115,8 @@ class ApiIntegrationTest {
 
     @Test
     void duplicateGenreIsConflictAndMissingFilmIsNotFound() throws Exception {
-        HttpResponse<String> duplicate = send("POST", "/genres", "{\"name\":\"Action\"}");
+        assertEquals(201, send("POST", "/genres", "{\"name\":\"Duplicate test genre\"}").statusCode());
+        HttpResponse<String> duplicate = send("POST", "/genres", "{\"name\":\"Duplicate test genre\"}");
         assertEquals(409, duplicate.statusCode());
         HttpResponse<String> missingFilm = send("GET", "/films/999999", null);
         assertEquals(404, missingFilm.statusCode());
@@ -124,6 +127,7 @@ class ApiIntegrationTest {
 
     @Test
     void filmFiltersArePaginatedAndOnlyOneFilterIsAllowed() throws Exception {
+        databaseInitializer.seed();
         HttpResponse<String> byTitle = send("GET", "/films?title=Invisible", null);
         assertEquals(200, byTitle.statusCode());
         JsonObject titlePage = JsonParser.parseString(byTitle.body()).getAsJsonObject();
@@ -144,7 +148,9 @@ class ApiIntegrationTest {
         HttpResponse<String> genre = send("POST", "/genres", "{\"name\":\"Association test genre\"}");
         assertEquals(201, genre.statusCode());
         long genreId = JsonParser.parseString(genre.body()).getAsJsonObject().get("genre_id").getAsLong();
-        String route = "/films/1/genres";
+        HttpResponse<String> film = send("POST", "/films", "{\"title\":\"Association film\",\"year\":2024}");
+        long filmId = JsonParser.parseString(film.body()).getAsJsonObject().get("film_id").getAsLong();
+        String route = "/films/" + filmId + "/genres";
         String payload = "{\"genre_id\":" + genreId + "}";
         assertEquals(201, send("POST", route, payload).statusCode());
         assertEquals(409, send("POST", route, payload).statusCode());
@@ -156,6 +162,7 @@ class ApiIntegrationTest {
 
     @Test
     void screeningFiltersUsePaginatedResponsesIncludingDate() throws Exception {
+        databaseInitializer.seed();
         HttpResponse<String> byFilm = send("GET", "/screenings?film_id=1", null);
         assertEquals(200, byFilm.statusCode());
         JsonObject filmPage = JsonParser.parseString(byFilm.body()).getAsJsonObject();
@@ -196,6 +203,12 @@ class ApiIntegrationTest {
 
         assertEquals(204, send("DELETE", "/films/" + filmId, null).statusCode());
         assertEquals(404, send("GET", "/screenings/" + screeningId, null).statusCode());
+
+        HttpResponse<String> screeningsForDeletedFilm = send("GET", "/screenings?film_id=" + filmId, null);
+        assertEquals(200, screeningsForDeletedFilm.statusCode());
+        JsonObject emptyScreeningPage = JsonParser.parseString(screeningsForDeletedFilm.body()).getAsJsonObject();
+        assertEquals(0, emptyScreeningPage.get("total").getAsInt());
+        assertTrue(emptyScreeningPage.getAsJsonArray("screenings").isEmpty());
     }
 
     @Test
@@ -204,29 +217,30 @@ class ApiIntegrationTest {
         assertEquals(201, created.statusCode());
         long createdGenreId = JsonParser.parseString(created.body()).getAsJsonObject().get("genre_id").getAsLong();
         assertEquals(200, send("GET", "/genres/" + createdGenreId, null).statusCode());
-        assertEquals(204, send("DELETE", "/genres/" + createdGenreId, null).statusCode());
 
         HttpResponse<String> genres = send("GET", "/genres", null);
         assertEquals(200, genres.statusCode());
-        assertTrue(JsonParser.parseString(genres.body()).getAsJsonArray().size() >= 10);
+        assertEquals(1, JsonParser.parseString(genres.body()).getAsJsonArray().size());
 
-        HttpResponse<String> updated = send("PUT", "/genres/10", "{\"name\":\"Updated Fantasy\"}");
+        HttpResponse<String> updated = send("PUT", "/genres/" + createdGenreId, "{\"name\":\"Updated test genre\"}");
         assertEquals(200, updated.statusCode());
-        assertEquals("Updated Fantasy", JsonParser.parseString(updated.body()).getAsJsonObject().get("name").getAsString());
-        assertEquals(204, send("DELETE", "/genres/10", null).statusCode());
-        assertEquals(404, send("GET", "/genres/10", null).statusCode());
+        assertEquals("Updated test genre", JsonParser.parseString(updated.body()).getAsJsonObject().get("name").getAsString());
+        assertEquals(204, send("DELETE", "/genres/" + createdGenreId, null).statusCode());
+        assertEquals(404, send("GET", "/genres/" + createdGenreId, null).statusCode());
     }
 
     @Test
     void screeningCanBeCreatedReadUpdatedAndDeleted() throws Exception {
+        HttpResponse<String> film = send("POST", "/films", "{\"title\":\"Screening CRUD film\",\"year\":2024}");
+        long filmId = JsonParser.parseString(film.body()).getAsJsonObject().get("film_id").getAsLong();
         HttpResponse<String> created = send("POST", "/screenings",
-                "{\"film_id\":1,\"venue\":\"New Venue\",\"screening_time\":\"2026-11-20T19:00:00Z\"}");
+                "{\"film_id\":" + filmId + ",\"venue\":\"New Venue\",\"screening_time\":\"2026-11-20T19:00:00Z\"}");
         assertEquals(201, created.statusCode());
         long screeningId = JsonParser.parseString(created.body()).getAsJsonObject().get("screening_id").getAsLong();
         assertEquals(200, send("GET", "/screenings/" + screeningId, null).statusCode());
 
         HttpResponse<String> updated = send("PUT", "/screenings/" + screeningId,
-                "{\"film_id\":1,\"venue\":\"Updated Venue\",\"screening_time\":\"2026-11-21T19:00:00Z\"}");
+                "{\"film_id\":" + filmId + ",\"venue\":\"Updated Venue\",\"screening_time\":\"2026-11-21T19:00:00Z\"}");
         assertEquals(200, updated.statusCode());
         assertEquals("Updated Venue", JsonParser.parseString(updated.body()).getAsJsonObject().get("venue").getAsString());
         assertEquals(204, send("DELETE", "/screenings/" + screeningId, null).statusCode());

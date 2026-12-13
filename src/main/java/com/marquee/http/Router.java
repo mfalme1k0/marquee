@@ -57,6 +57,11 @@ public final class Router implements HttpHandler {
                 } catch (ApiException exception) {
                     Responses.error(exchange, exception.statusCode(), exception.getMessage(), exception.details());
                 } catch (RuntimeException exception) {
+                    log.error(null, "http.unhandled", Map.of(
+                            "method", requestMethod,
+                            "path", exchange.getRequestURI().getRawPath(),
+                            "error_type", exception.getClass().getSimpleName()
+                    ), exception);
                     Responses.serviceError(exchange, exception);
                 }
                 return;

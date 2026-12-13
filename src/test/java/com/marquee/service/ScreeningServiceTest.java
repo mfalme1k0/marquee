@@ -388,11 +388,11 @@ class ScreeningServiceTest {
     }
 
     @Test
-    void shouldThrowWhenFilteringByUnknownFilm() {
-        assertThrows(
-                FilmNotFoundException.class,
-                () -> service.getScreeningsByFilmId(999, 1, 20)
-        );
+    void shouldReturnEmptyPageWhenFilteringByUnknownFilm() {
+        Page<Screening> results = service.getScreeningsByFilmId(999, 1, 20);
+
+        assertTrue(results.items().isEmpty());
+        assertEquals(0, results.total());
     }
 
     @Test
@@ -792,16 +792,11 @@ class ScreeningServiceTest {
     }
 
     @Test
-    void shouldLogWarningWhenListingScreeningsForMissingFilm() {
-        assertThrows(
-                FilmNotFoundException.class,
-                () -> service.getScreeningsByFilmId(999, 1, 10)
-        );
+    void shouldNotLogWarningWhenListingScreeningsForMissingFilm() {
+        Page<Screening> results = service.getScreeningsByFilmId(999, 1, 10);
 
-        RecordingLogger.Event event = logger.only("screening.list_by_film.rejected");
-        assertEquals("WARN", event.level());
-        assertEquals("film_not_found", event.context().get("reason"));
-        assertEquals(999L, event.context().get("film_id"));
+        assertTrue(results.items().isEmpty());
+        assertTrue(logger.isEmpty());
     }
 
     @Test

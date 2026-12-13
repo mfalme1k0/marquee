@@ -1,6 +1,7 @@
 target/
 *.db
 *.txt
+*.http
 *.log
 *.db-journal
 .idea/

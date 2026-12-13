@@ -19,11 +19,13 @@ import org.junit.jupiter.api.Test;
 class RouterTest {
 
     private Router router;
+    private RecordingLogger log;
     private List<Map<String, String>> seenParameters;
 
     @BeforeEach
     void setUp() {
-        router = new Router(new RecordingLogger());
+        log = new RecordingLogger();
+        router = new Router(log);
         seenParameters = new ArrayList<>();
     }
 
@@ -290,6 +292,22 @@ class RouterTest {
         router.add("GET", "/x", (exchange, parameters) -> { throw new IOException("socket closed"); });
 
         assertThrows(IOException.class, () -> dispatch("GET", "/x"));
+    }
+
+    @Test
+    void unexpectedRuntimeExceptionIsLoggedAsHttpUnhandled() throws Exception {
+        router.add("GET", "/x", (exchange, parameters) -> {
+            throw new IllegalStateException("boom");
+        });
+
+        StubExchange exchange = dispatch("GET", "/x");
+
+        assertEquals(500, exchange.status);
+        RecordingLogger.Event event = log.only("http.unhandled");
+        assertEquals("ERROR", event.level());
+        assertEquals("GET", event.context().get("method"));
+        assertEquals("/x", event.context().get("path"));
+        assertEquals("IllegalStateException", event.context().get("error_type"));
     }
 
     @Test

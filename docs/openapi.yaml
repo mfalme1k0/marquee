@@ -1,0 +1,514 @@
+openapi: 3.0.3
+info:
+  title: Marquee Film Screening API
+  version: 1.0.0
+  description: >-
+    Film, genre, and screening catalogue API. Fresh application databases are empty;
+    sample fixtures are loaded only by an explicit DatabaseInitializer.seed() call.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Films
+  - name: Genres
+  - name: Screenings
+paths:
+  /films:
+    get:
+      tags: [Films]
+      summary: List or filter films
+      description: Use at most one of title, year, genre, and genre_id. Pagination may accompany a filter.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: title
+          in: query
+          description: Partial title search.
+          schema: { type: string, example: knives }
+        - name: year
+          in: query
+          description: Exact release year.
+          schema: { type: integer, example: 2019 }
+        - name: genre
+          in: query
+          description: Exact genre name.
+          schema: { type: string, example: Mystery }
+        - name: genre_id
+          in: query
+          description: Genre ID.
+          schema: { type: integer, format: int64, example: 8 }
+      responses:
+        '200':
+          description: Paginated film results; no matches returns an empty films array.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FilmPage' }
+              example:
+                page: 1
+                per_page: 10
+                total: 1
+                films:
+                  - film_id: 42
+                    title: Knives Out
+                    year: 2019
+                    created_at: '2026-12-03T10:00:00Z'
+                    genres: [{genre_id: 8, name: Mystery}]
+        '400':
+          description: Invalid pagination, unknown/repeated parameter, or conflicting filters.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example: {error: {code: 400, message: 'Use only one film filter at a time'}}
+    post:
+      tags: [Films]
+      summary: Create a film
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FilmWrite' }
+            example:
+              title: Knives Out
+              year: 2019
+              description: "A detective investigates a family patriarch's death."
+              genres: [{genre_id: 8}]
+      responses:
+        '201':
+          description: Film created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Film' }
+              example:
+                film_id: 42
+                title: Knives Out
+                year: 2019
+                description: "A detective investigates a family patriarch's death."
+                created_at: '2026-12-03T10:00:00Z'
+                genres: [{genre_id: 8, name: Mystery}]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /films/{filmId}:
+    parameters:
+      - $ref: '#/components/parameters/FilmId'
+    get:
+      tags: [Films]
+      summary: Get film details
+      description: Request has no JSON body.
+      responses:
+        '200':
+          description: Film details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Film' }
+              example:
+                film_id: 42
+                title: Knives Out
+                year: 2019
+                description: "A detective investigates a family patriarch's death."
+                created_at: '2026-12-03T10:00:00Z'
+                genres: [{genre_id: 8, name: Mystery}]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Films]
+      summary: Update a film and replace its genre list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FilmWrite' }
+            example:
+              title: "Knives Out: Updated Cut"
+              year: 2019
+              description: "Updated description."
+              genres: [{genre_id: 8}]
+      responses:
+        '200':
+          description: Updated film.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Film' }
+              example:
+                film_id: 42
+                title: "Knives Out: Updated Cut"
+                year: 2019
+                description: "Updated description."
+                created_at: '2026-12-03T10:00:00Z'
+                genres: [{genre_id: 8, name: Mystery}]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Films]
+      summary: Delete a film
+      description: No request body. Cascades remove screenings and film-genre links; later screening filters return an empty page.
+      responses:
+        '204': { description: Film deleted; no response body. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /films/{filmId}/genres:
+    parameters:
+      - $ref: '#/components/parameters/FilmId'
+    post:
+      tags: [Films]
+      summary: Assign a genre to a film
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenreAssignment' }
+            example: {genre_id: 8}
+      responses:
+        '201':
+          description: Association created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenreAssociation' }
+              example: {film_id: 42, genre_id: 8}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Genre is already assigned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example: {error: {code: 409, message: 'Genre is already assigned to this film'}}
+  /films/{filmId}/genres/{genreId}:
+    parameters:
+      - $ref: '#/components/parameters/FilmId'
+      - $ref: '#/components/parameters/GenreId'
+    delete:
+      tags: [Films]
+      summary: Remove a genre association
+      description: No request body. Idempotent; removing an already-absent association also returns 204.
+      responses:
+        '204': { description: Association absent; no response body. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /genres:
+    get:
+      tags: [Genres]
+      summary: List genres
+      description: Request has no JSON body; response is a plain array.
+      responses:
+        '200':
+          description: Genre collection.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Genre' }
+              example:
+                - {genre_id: 8, name: Mystery}
+                - {genre_id: 9, name: Drama}
+    post:
+      tags: [Genres]
+      summary: Create a genre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenreWrite' }
+            example: {name: Mystery}
+      responses:
+        '201':
+          description: Genre created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Genre' }
+              example: {genre_id: 8, name: Mystery}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /genres/{genreId}:
+    parameters:
+      - $ref: '#/components/parameters/GenreId'
+    get:
+      tags: [Genres]
+      summary: Get a genre
+      description: Request has no JSON body.
+      responses:
+        '200':
+          description: Genre details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Genre' }
+              example: {genre_id: 8, name: Mystery}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Genres]
+      summary: Rename a genre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenreWrite' }
+            example: {name: "Mystery & Suspense"}
+      responses:
+        '200':
+          description: Updated genre.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Genre' }
+              example: {genre_id: 8, name: "Mystery & Suspense"}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Genres]
+      summary: Delete a genre
+      description: No request body. The database removes its film association rows.
+      responses:
+        '204': { description: Genre deleted; no response body. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /screenings:
+    get:
+      tags: [Screenings]
+      summary: List or filter screenings
+      description: At most one filter may be used. A valid positive film_id with no screenings, including a deleted film, returns an empty page with 200.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: film_id
+          in: query
+          description: Film filter. Unknown/deleted positive IDs return an empty page.
+          schema: { type: integer, format: int64, example: 42 }
+        - name: venue
+          in: query
+          description: Exact venue filter.
+          schema: { type: string, example: Cinema One }
+        - name: date
+          in: query
+          description: Calendar date in yyyy-MM-dd format.
+          schema: { type: string, format: date, example: '2026-12-05' }
+      responses:
+        '200':
+          description: Paginated screening results (including an empty page for a deleted film filter).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreeningPage' }
+              example:
+                page: 1
+                per_page: 10
+                total: 1
+                screenings:
+                  - screening_id: 91
+                    film_id: 42
+                    film_title: Knives Out
+                    venue: Cinema One
+                    screening_time: '2026-12-05T19:30:00Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Screenings]
+      summary: Create a screening
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreeningWrite' }
+            example: {film_id: 42, venue: Cinema One, screening_time: '2026-12-05T19:30:00Z'}
+      responses:
+        '201':
+          description: Screening created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Screening' }
+              example: {screening_id: 91, film_id: 42, film_title: Knives Out, venue: Cinema One, screening_time: '2026-12-05T19:30:00Z'}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /screenings/{screeningId}:
+    parameters:
+      - $ref: '#/components/parameters/ScreeningId'
+    get:
+      tags: [Screenings]
+      summary: Get a screening
+      description: Request has no JSON body.
+      responses:
+        '200':
+          description: Screening details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Screening' }
+              example: {screening_id: 91, film_id: 42, film_title: Knives Out, venue: Cinema One, screening_time: '2026-12-05T19:30:00Z'}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Screenings]
+      summary: Update a screening
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreeningWrite' }
+            example: {film_id: 42, venue: Cinema Two, screening_time: '2026-12-06T20:00:00Z'}
+      responses:
+        '200':
+          description: Updated screening.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Screening' }
+              example: {screening_id: 91, film_id: 42, film_title: Knives Out, venue: Cinema Two, screening_time: '2026-12-06T20:00:00Z'}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Screenings]
+      summary: Delete a screening
+      description: No request body.
+      responses:
+        '204': { description: Screening deleted; no response body. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+      description: One-based page index.
+    PerPage:
+      name: per_page
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      description: Number of results in a page.
+    FilmId:
+      name: filmId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    GenreId:
+      name: genreId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    ScreeningId:
+      name: screeningId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+  responses:
+    BadRequest:
+      description: Invalid request, ID, pagination, or fields.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: {error: {code: 400, message: 'Validation failed', details: ['Title is required']}}
+    NotFound:
+      description: Requested resource does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: {error: {code: 404, message: 'Film 42 not found'}}
+    Conflict:
+      description: Duplicate genre name.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: {error: {code: 409, message: 'Genre already exists'}}
+  schemas:
+    Genre:
+      type: object
+      properties:
+        genre_id: {type: integer, format: int64, example: 8}
+        name: {type: string, example: Mystery}
+      required: [genre_id, name]
+    GenreReference:
+      type: object
+      properties:
+        genre_id: {type: integer, format: int64, example: 8}
+        name: {type: string, example: Mystery}
+      required: [genre_id]
+    GenreWrite:
+      type: object
+      properties:
+        name: {type: string, example: Mystery}
+      required: [name]
+    GenreAssignment:
+      type: object
+      properties:
+        genre_id: {type: integer, format: int64, minimum: 1, example: 8}
+      required: [genre_id]
+    GenreAssociation:
+      type: object
+      properties:
+        film_id: {type: integer, format: int64, example: 42}
+        genre_id: {type: integer, format: int64, example: 8}
+      required: [film_id, genre_id]
+    FilmWrite:
+      type: object
+      properties:
+        title: {type: string, minLength: 1, maxLength: 255, example: Knives Out}
+        year: {type: integer, minimum: 1888, example: 2019}
+        description: {type: string, nullable: true, maxLength: 5000, example: A detective investigates a family patriarch's death.}
+        genres:
+          type: array
+          items: { $ref: '#/components/schemas/GenreReference' }
+      required: [title, year]
+    Film:
+      allOf:
+        - $ref: '#/components/schemas/FilmWrite'
+        - type: object
+          properties:
+            film_id: {type: integer, format: int64, example: 42}
+            created_at: {type: string, format: date-time, example: '2026-12-03T10:00:00Z'}
+          required: [film_id, created_at]
+    FilmListItem:
+      type: object
+      description: Film list representation omits description.
+      properties:
+        film_id: {type: integer, format: int64, example: 42}
+        title: {type: string, example: Knives Out}
+        year: {type: integer, example: 2019}
+        created_at: {type: string, format: date-time, example: '2026-12-03T10:00:00Z'}
+        genres:
+          type: array
+          items: { $ref: '#/components/schemas/Genre' }
+      required: [film_id, title, year, created_at, genres]
+    FilmPage:
+      type: object
+      properties:
+        page: {type: integer, example: 1}
+        per_page: {type: integer, example: 10}
+        total: {type: integer, format: int64, example: 1}
+        films:
+          type: array
+          items: { $ref: '#/components/schemas/FilmListItem' }
+      required: [page, per_page, total, films]
+    ScreeningWrite:
+      type: object
+      properties:
+        film_id: {type: integer, format: int64, minimum: 1, example: 42}
+        venue: {type: string, maxLength: 255, example: Cinema One}
+        screening_time: {type: string, format: date-time, example: '2026-12-05T19:30:00Z'}
+      required: [film_id, venue, screening_time]
+    Screening:
+      allOf:
+        - $ref: '#/components/schemas/ScreeningWrite'
+        - type: object
+          properties:
+            screening_id: {type: integer, format: int64, example: 91}
+            film_title: {type: string, example: Knives Out}
+          required: [screening_id, film_title]
+    ScreeningPage:
+      type: object
+      properties:
+        page: {type: integer, example: 1}
+        per_page: {type: integer, example: 10}
+        total: {type: integer, format: int64, example: 1}
+        screenings:
+          type: array
+          items: { $ref: '#/components/schemas/Screening' }
+      required: [page, per_page, total, screenings]
+    Error:
+      type: object
+      properties:
+        code: {type: integer, example: 400}
+        message: {type: string, example: Validation failed}
+        details:
+          type: array
+          items: {type: string}
+      required: [code, message]
+    ErrorEnvelope:
+      type: object
+      properties:
+        error: { $ref: '#/components/schemas/Error' }
+      required: [error]

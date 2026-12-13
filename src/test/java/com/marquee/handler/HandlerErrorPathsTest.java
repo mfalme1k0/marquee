@@ -29,20 +29,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Error and edge paths of the three handlers, over real HTTP against a seeded SQLite database. */
+/** Error and edge paths over HTTP; fixture-dependent cases opt in to sample data explicitly. */
 class HandlerErrorPathsTest {
 
     @TempDir
     Path tempDirectory;
 
     private HttpServer server;
+    private DatabaseInitializer databaseInitializer;
     private HttpClient client;
     private URI baseUri;
 
     @BeforeEach
     void startApi() throws Exception {
         DatabaseManager databaseManager = new DatabaseManager(tempDirectory.resolve("handlers.db"));
-        new DatabaseInitializer(databaseManager).initialize();
+        databaseInitializer = new DatabaseInitializer(databaseManager);
+        databaseInitializer.initialize();
         TransactionManager tx = new TransactionManager(databaseManager);
         RecordingLogger log = new RecordingLogger();
 
@@ -98,6 +100,7 @@ class HandlerErrorPathsTest {
 
     @Test
     void listingScreeningsWithoutFiltersReturnsAPage() throws Exception {
+        databaseInitializer.seed();
         HttpResponse<String> response = send("GET", "/screenings?per_page=2", null);
 
         assertEquals(200, response.statusCode());

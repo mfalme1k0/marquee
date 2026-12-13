@@ -146,6 +146,7 @@ class LoggingIntegrationTest {
 
     @Test
     void duplicateGenreDoesNotLogACreation() throws Exception {
+        new DatabaseInitializer(databaseManager).seed();
         assertEquals(409, send("POST", "/genres", "{\"name\":\"Action\"}").statusCode());
 
         assertFalse(logRows().stream().anyMatch(r -> r.event().equals("genre.created")));
@@ -153,6 +154,7 @@ class LoggingIntegrationTest {
 
     @Test
     void screeningLifecycleIsLoggedInOrder() throws Exception {
+        new DatabaseInitializer(databaseManager).seed();
         HttpResponse<String> created = send("POST", "/screenings",
                 "{\"film_id\":1,\"venue\":\"Cinema One\",\"screening_time\":\"2026-11-20T19:00:00Z\"}");
         assertEquals(201, created.statusCode());
